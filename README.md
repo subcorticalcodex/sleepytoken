@@ -134,8 +134,9 @@ not reset it. The same files are a `night-report` artifact for 14 days. Three th
 laptop:
 
 - **Subscriptions are not there.** A cloud runner has no Claude or Codex login, so the night runs
-  Gemini CLI with an API key. Your free tier's daily quota is the real ceiling, whatever
-  `daily_requests` estimates.
+  Gemini CLI with an API key. That free tier is 250 model requests a day on Flash models, which is
+  why the workflow sets `daily_requests = 200`; sign in with a Google account instead and it is
+  1,000 (Code Assist for individuals), but a runner cannot do an interactive sign-in.
 - **A length, not a wake time.** `--for 5h` rather than `--until 07:00`: a scheduled run that starts
   late must not turn into a 23-hour night, and a job may last 6 hours at most regardless.
 - **A blank slate each morning.** The notes folder is the only source, so the night reads what you

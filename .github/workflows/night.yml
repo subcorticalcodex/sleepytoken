@@ -144,6 +144,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: night
+        # A night that died before writing anything uploads nothing, and that is not a second
+        # failure: the script below then finds no `nights` folder and says so.
+        continue-on-error: true
 
       - name: Commit the night
         run: |

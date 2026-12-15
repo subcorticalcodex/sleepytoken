@@ -22,6 +22,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check the key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add a repository secret named GEMINI_API_KEY (free: https://aistudio.google.com/apikey), then run again."
+            exit 1
+          fi
+
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Install Gemini CLI

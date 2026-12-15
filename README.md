@@ -146,6 +146,10 @@ headless, and `SLEEPYTOKEN_NO_NOTIFY=1` because a container has no desktop to no
 checked with one throwaway prompt before the night starts, so a wrong key fails in a minute instead
 of at 07:00.
 
+The job that runs the agents may only read the repository; the commit is a second job that starts
+once they are dead. An agent that ignored its instructions and tried to push would have nothing to
+push with.
+
 ### Works with
 
 Every agent installed on your `PATH` takes part. Each one runs headless, in the task's folder:

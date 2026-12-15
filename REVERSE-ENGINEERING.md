@@ -126,4 +126,8 @@ if you want parity.
   minute rather than at 07:00.
 - `find nights -name .git -prune -exec rm -rf {} +` before `git add`: each task folder is its own
   repository, and without it git stores a gitlink where the work should be.
+- Two jobs: `night` runs the agents with `contents: read`, `keep` gets `contents: write` and does
+  the commit after they are dead. The agents' token therefore cannot push, whatever they are told.
+- `SLEEPYTOKEN_HOME` points inside the checkout, so `history.json` and `queue.md` are committed and
+  a fresh runner does not forget which ideas were already built.
 

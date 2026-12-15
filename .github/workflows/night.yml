@@ -3,8 +3,12 @@ name: Night
 # The cloud is the computer: no laptop needed. Free on public repositories.
 # Starts at 01:30 UTC and runs for `duration` (5h unless you say otherwise).
 # A length, not a wake time: a scheduled run that starts late must not turn into
-# a 23-hour night, and a job may last 6 hours at most either way.
+# a 24-hour night, and a job may last 6 hours at most either way.
 # Needs one secret: GEMINI_API_KEY (free tier from https://aistudio.google.com/apikey).
+#
+# Two jobs, on purpose. The agents run in `night`, whose token may only read this repository:
+# an agent that ignored its instructions and tried to push or rewrite something has nothing to
+# push with. Committing is `keep`, which runs after the agents are dead.
 on:
   schedule:
     - cron: "30 1 * * *"
@@ -20,28 +24,28 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: night
   cancel-in-progress: false
 
 env:
-  # The wake time, the date on the night folder and the reset times are read from the clock.
+  # The date on the night folder and every reset time are read from the clock, so it is one clock.
   TZ: UTC
-  # Gemini CLI cannot show its "trust this folder?" dialog in a headless run; the run has to say so.
-  GEMINI_CLI_TRUST_WORKSPACE: "true"
   # A container has no desktop to notify.
   SLEEPYTOKEN_NO_NOTIFY: "1"
-  # Kept inside the checkout, so the state survives the container: `history.json` is what
-  # stops tonight's picker from choosing an idea an earlier night already built, and
-  # `queue.md` holds what you pinned from your phone. A runner's home folder is thrown away.
+  # Kept inside the checkout so it survives the runner: `history.json` stops tonight's picker
+  # from choosing an idea an earlier night already built, `queue.md` holds what you pinned.
   SLEEPYTOKEN_HOME: ${{ github.workspace }}/.sleepytoken
 
 jobs:
   night:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 340
+    env:
+      # Gemini CLI cannot show its "trust this folder?" dialog in a headless run.
+      GEMINI_CLI_TRUST_WORKSPACE: "true"
     steps:
       - uses: actions/checkout@v7
 
@@ -99,7 +103,7 @@ jobs:
           enabled = true
           daily_requests = 200
           EOF
-          # Only the state the next night reads is kept in the repository; the config is made here.
+          # Only the state a later night reads is committed; this file is made here every time.
           printf 'config.toml\n' > "$SLEEPYTOKEN_HOME/.gitignore"
           # `config` prints the file back and rejects one it cannot parse, before the night starts.
           ./target/release/sleepytoken config
@@ -107,8 +111,7 @@ jobs:
       - name: Night
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          # `github.event.inputs` rather than `inputs`: the run is usually a schedule, which has no
-          # inputs at all, and the fallbacks keep the same job working either way.
+          # `github.event.inputs`, not `inputs`: a nightly run is a schedule, which has no inputs.
           FOR: ${{ github.event.inputs.duration || '5h' }}
           DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
         run: |
@@ -116,33 +119,42 @@ jobs:
           if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
           ./target/release/sleepytoken run "${args[@]}"
 
-      - name: Keep the report as an artifact
+      - name: Hand the night to the next job
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: night-report
+          name: night
           path: |
-            nights/**/REPORT.md
-            nights/**/events.jsonl
-            nights/**/*/TASK.md
-            nights/**/*/SPEC.md
-            nights/**/*/DONE.md
+            nights
+            .sleepytoken
+          include-hidden-files: true
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Keep the results
-        if: always()
+  keep:
+    needs: night
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: night
+
+      - name: Commit the night
         run: |
           if [ ! -d nights ]; then
             echo "no nights folder: a dry run, or the night ended before it started"
             exit 0
           fi
-          # Every task folder is a git repository of its own. Left alone, `git add` would
-          # store a gitlink instead of the work, so the inner .git directories go first:
-          # the files are what the morning keeps, and `git log` of a night is its REPORT.md.
+          # Every task folder is a git repository of its own. Left alone, `git add` would store a
+          # gitlink instead of the work, and the morning would be an empty commit.
           find nights -name .git -prune -exec rm -rf {} +
-          # The agent transcripts and whatever a project installed are the night's biggest files:
-          # the report already says what happened, and the repository is not a package cache.
+          # Whatever a project installed is not the night's work and can be hundreds of megabytes.
           cat > nights/.gitignore <<'EOF'
           **/.sleepytoken/
           **/node_modules/
@@ -151,14 +163,14 @@ jobs:
           **/.venv/
           **/__pycache__/
           EOF
+          mkdir -p .sleepytoken
           git config user.name  "sleepytoken"
           git config user.email "sleepytoken@users.noreply.github.com"
-          mkdir -p .sleepytoken
           git add -A nights .sleepytoken
           if git diff --cached --quiet; then
             echo "nothing new"
             exit 0
           fi
           git commit -m "night $(date -u +%F)"
-          # A commit made from a phone while the night ran would make the push non-fast-forward.
+          # A commit made from a phone while the night ran would make this push non-fast-forward.
           git push || { git pull --rebase --autostash && git push; }

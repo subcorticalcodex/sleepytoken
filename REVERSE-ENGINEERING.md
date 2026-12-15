@@ -129,5 +129,8 @@ if you want parity.
 - Two jobs: `night` runs the agents with `contents: read`, `keep` gets `contents: write` and does
   the commit after they are dead. The agents' token therefore cannot push, whatever they are told.
 - `SLEEPYTOKEN_HOME` points inside the checkout, so `history.json` and `queue.md` are committed and
-  a fresh runner does not forget which ideas were already built.
+  a fresh runner does not forget which ideas were already built. The history stores absolute paths
+  and `load_history_from` drops an entry whose folder is gone, which works here only because every
+  hosted run of a repository gets the same workspace path; move the repository and the first night
+  after it may re-pick finished ideas.
 

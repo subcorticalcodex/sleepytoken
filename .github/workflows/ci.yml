@@ -23,3 +23,16 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+
+  workflows:
+    # The Night workflow is the part of this repository nobody can run by hand before
+    # pushing, so it is checked here: a cron, an expression or a step key that would only
+    # fail at 01:30 is a failure of this job instead.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: |
+          curl -sSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            | tar xz actionlint
+          ./actionlint -color

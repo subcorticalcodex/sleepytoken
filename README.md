@@ -116,6 +116,36 @@ awake for the night: `caffeinate` on macOS, `systemd-inhibit` on Linux (skipped 
 `SetThreadExecutionState` on Windows. It lets go when the night ends or on Ctrl-C. Leave the laptop plugged in with the lid
 open.
 
+### Run it in the cloud (no laptop)
+
+A laptop is not required. `.github/workflows/night.yml` runs a night on GitHub Actions, free on a
+public repository, and commits the results back:
+
+1. Add a repository secret `GEMINI_API_KEY`, from [Google AI Studio](https://aistudio.google.com/apikey).
+2. Put what you might work on in [`notes/ideas.md`](./notes/ideas.md). Unchecked boxes, `Idea:`,
+   `TODO:` and `Next:` lines are mined.
+3. Actions → **Night** → **Run workflow**. Give a `duration` like `5h`, or a short one like `20m`
+   for a first try; `dry_run` lists what it would pick and starts no agent.
+
+It then starts on its own at 01:30 UTC every night. What it keeps in the repository:
+`nights/<date>/REPORT.md`, each task's `TASK.md`, `SPEC.md` and `DONE.md`, and `.sleepytoken/` — the
+history that stops a later night from re-picking an idea, so a phone commit or a fresh runner does
+not reset it. The same files are a `night-report` artifact for 14 days. Three things differ from a
+laptop:
+
+- **Subscriptions are not there.** A cloud runner has no Claude or Codex login, so the night runs
+  Gemini CLI with an API key. Your free tier's daily quota is the real ceiling, whatever
+  `daily_requests` estimates.
+- **A length, not a wake time.** `--for 5h` rather than `--until 07:00`: a scheduled run that starts
+  late must not turn into a 23-hour night, and a job may last 6 hours at most regardless.
+- **A blank slate each morning.** The notes folder is the only source, so the night reads what you
+  committed — not your laptop's session logs or repositories.
+
+`GEMINI_CLI_TRUST_WORKSPACE=true` is set because Gemini CLI cannot show its folder-trust dialog
+headless, and `SLEEPYTOKEN_NO_NOTIFY=1` because a container has no desktop to notify. The key is
+checked with one throwaway prompt before the night starts, so a wrong key fails in a minute instead
+of at 07:00.
+
 ### Works with
 
 Every agent installed on your `PATH` takes part. Each one runs headless, in the task's folder:

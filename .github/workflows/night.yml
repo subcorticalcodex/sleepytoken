@@ -1,12 +1,23 @@
 name: Night
 
 # The cloud is the computer: no laptop needed. Free on public repositories.
-# Runs nightly at 01:30 UTC and stops at 07:00 UTC (a job may last 6 hours at most).
+# Starts at 01:30 UTC and runs for `duration` (5h unless you say otherwise).
+# A length, not a wake time: a scheduled run that starts late must not turn into
+# a 23-hour night, and a job may last 6 hours at most either way.
 # Needs one secret: GEMINI_API_KEY (free tier from https://aistudio.google.com/apikey).
 on:
   schedule:
     - cron: "30 1 * * *"
   workflow_dispatch:
+    inputs:
+      duration:
+        description: How long to work, like 5h or 20m (6h at most)
+        default: 5h
+        type: string
+      dry_run:
+        description: Mine and rank the ideas only, start no agent
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -15,6 +26,18 @@ concurrency:
   group: night
   cancel-in-progress: false
 
+env:
+  # The wake time, the date on the night folder and the reset times are read from the clock.
+  TZ: UTC
+  # Gemini CLI cannot show its "trust this folder?" dialog in a headless run; the run has to say so.
+  GEMINI_CLI_TRUST_WORKSPACE: "true"
+  # A container has no desktop to notify.
+  SLEEPYTOKEN_NO_NOTIFY: "1"
+  # Kept inside the checkout, so the state survives the container: `history.json` is what
+  # stops tonight's picker from choosing an idea an earlier night already built, and
+  # `queue.md` holds what you pinned from your phone. A runner's home folder is thrown away.
+  SLEEPYTOKEN_HOME: ${{ github.workspace }}/.sleepytoken
+
 jobs:
   night:
     runs-on: ubuntu-latest
@@ -22,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check the key
+      - name: Check the secret is set
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -33,17 +56,36 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - uses: Swatinem/rust-cache@v2
+
       - name: Install Gemini CLI
         run: npm install -g @google/gemini-cli
+
+      - name: Check the key answers
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          # Fail in a minute rather than spend five hours on a key that is wrong, or on a free
+          # tier already spent for today. Three tries, so a flaky network is not the reason.
+          for attempt in 1 2 3; do
+            if out=$(timeout 120 gemini -p "Reply with exactly: OK" 2>&1); then
+              printf '%s\n' "$out" | tail -3
+              exit 0
+            fi
+            echo "attempt $attempt failed:"
+            printf '%s\n' "$out" | tail -5
+            sleep 20
+          done
+          echo "::error::Gemini did not answer. The key may be wrong, or today's free tier is spent."
+          exit 1
 
       - name: Build sleepytoken
         run: cargo build --release --locked
 
       - name: Write config
         run: |
-          mkdir -p ~/.sleepytoken
-          cat > ~/.sleepytoken/config.toml <<EOF
-          wake = "07:00"
+          mkdir -p "$SLEEPYTOKEN_HOME"
+          cat > "$SLEEPYTOKEN_HOME/config.toml" <<EOF
           out = "$GITHUB_WORKSPACE/nights"
           picker = "gemini"
           max_tasks = 3
@@ -57,17 +99,59 @@ jobs:
           enabled = true
           daily_requests = 200
           EOF
+          # Only the state the next night reads is kept in the repository; the config is made here.
+          printf 'config.toml\n' > "$SLEEPYTOKEN_HOME/.gitignore"
+          # `config` prints the file back and rejects one it cannot parse, before the night starts.
+          ./target/release/sleepytoken config
 
-      - name: Sleep
+      - name: Night
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: ./target/release/sleepytoken run --until 07:00 --agents gemini
+          # `github.event.inputs` rather than `inputs`: the run is usually a schedule, which has no
+          # inputs at all, and the fallbacks keep the same job working either way.
+          FOR: ${{ github.event.inputs.duration || '5h' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && 'true' || 'false' }}
+        run: |
+          args=(--for "$FOR" --agents gemini)
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+          ./target/release/sleepytoken run "${args[@]}"
+
+      - name: Keep the report as an artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: night-report
+          path: |
+            nights/**/REPORT.md
+            nights/**/events.jsonl
+            nights/**/*/TASK.md
+            nights/**/*/SPEC.md
+            nights/**/*/DONE.md
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Keep the results
         if: always()
         run: |
+          if [ ! -d nights ]; then
+            echo "no nights folder: a dry run, or the night ended before it started"
+            exit 0
+          fi
+          # Every task folder is a git repository of its own. Left alone, `git add` would
+          # store a gitlink instead of the work, so the inner .git directories go first:
+          # the files are what the morning keeps, and `git log` of a night is its REPORT.md.
+          find nights -name .git -prune -exec rm -rf {} +
+          # The agent transcripts are the night's biggest files and the report already
+          # says what happened; keeping them out keeps the repository small.
+          printf '**/.sleepytoken/\n' > nights/.gitignore
           git config user.name  "sleepytoken"
           git config user.email "sleepytoken@users.noreply.github.com"
-          git add nights
-          git commit -m "night $(date -u +%F)" || echo "nothing new"
-          git push
+          mkdir -p .sleepytoken
+          git add -A nights .sleepytoken
+          if git diff --cached --quiet; then
+            echo "nothing new"
+            exit 0
+          fi
+          git commit -m "night $(date -u +%F)"
+          # A commit made from a phone while the night ran would make the push non-fast-forward.
+          git push || { git pull --rebase --autostash && git push; }

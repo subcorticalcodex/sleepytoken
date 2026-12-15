@@ -107,7 +107,23 @@ time.
 
 ## A minimum clone
 
-See `/scratchpad/mini_sleepytoken.py` — ~150 lines of Python (stdlib only) that keeps the same
-shape: mine notes → rank → picker → grill → build → `REPORT.md`, with per-agent limit regexes.
-It has no budget reading and no worktree support; add those from `usage.rs` / `tasks.rs` if you
-want parity.
+A ~300-line prototype of the same shape lives outside this repository, in the scratchpad this
+was written from: mine notes → rank → picker → grill → build → `REPORT.md`, with per-agent limit
+regexes. It has no budget reading and no worktree support; add those from `usage.rs` / `tasks.rs`
+if you want parity.
+
+## Running it without a laptop
+
+`.github/workflows/night.yml` is the whole difference between a laptop and the cloud:
+
+- `--for 5h`, not `--until 07:00`. A scheduled run can start late, and `--until` with an already
+  passed hour rolls to tomorrow; a job also may not last longer than 6 hours.
+- One agent only. A hosted runner has no Claude or Codex login, so the night is Gemini CLI and a
+  `GEMINI_API_KEY` secret. `daily_requests` is only an estimate of a quota the CLI does not store.
+- `GEMINI_CLI_TRUST_WORKSPACE=true`: with folder trust on, a headless run throws
+  `FatalUntrustedWorkspaceError` instead of showing the dialog.
+- The key is spent on one throwaway prompt before the night starts, so a wrong key fails in a
+  minute rather than at 07:00.
+- `find nights -name .git -prune -exec rm -rf {} +` before `git add`: each task folder is its own
+  repository, and without it git stores a gitlink where the work should be.
+

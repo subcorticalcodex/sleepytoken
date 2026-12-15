@@ -141,9 +141,16 @@ jobs:
           # store a gitlink instead of the work, so the inner .git directories go first:
           # the files are what the morning keeps, and `git log` of a night is its REPORT.md.
           find nights -name .git -prune -exec rm -rf {} +
-          # The agent transcripts are the night's biggest files and the report already
-          # says what happened; keeping them out keeps the repository small.
-          printf '**/.sleepytoken/\n' > nights/.gitignore
+          # The agent transcripts and whatever a project installed are the night's biggest files:
+          # the report already says what happened, and the repository is not a package cache.
+          cat > nights/.gitignore <<'EOF'
+          **/.sleepytoken/
+          **/node_modules/
+          **/target/
+          **/dist/
+          **/.venv/
+          **/__pycache__/
+          EOF
           git config user.name  "sleepytoken"
           git config user.email "sleepytoken@users.noreply.github.com"
           mkdir -p .sleepytoken

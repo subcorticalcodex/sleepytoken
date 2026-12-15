@@ -19,7 +19,7 @@ Your AI usage resets at 3am with 40% still unused. sleepytoken spends it. It rea
   <a href="https://trendshift.io/repositories/403871?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-403871" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/403871/daily?language=Rust" alt="erkamyaman%2Fsleepytoken | Trendshift" width="250" height="55"/></a>
 </p>
 
-<p align="center"><b><a href="#quick-start">Install</a></b> · <a href="https://github.com/erkamyaman/sleepytoken/releases">Releases</a> · <a href="#works-with">Agents</a> · <a href="#where-the-ideas-come-from">Idea sources</a> · <a href="#safety">Safety</a><br>
+<p align="center"><b><a href="#quick-start">Install</a></b> · <a href="https://github.com/erkamyaman/sleepytoken/releases">Releases</a> · <a href="#how-it-works">How it works</a> · <a href="#works-with">Agents</a> · <a href="#where-the-ideas-come-from">Idea sources</a> · <a href="#safety">Safety</a><br>
 Made in Türkiye 🇹🇷 by <a href="https://github.com/erkamyaman">erKam Yaman</a> · <a href="https://github.com/sponsors/erkamyaman">❤️ Sponsor me</a></p>
 
 <p align="center">
@@ -274,6 +274,9 @@ guessing. sleepytoken's change is that nobody is awake to answer, so the agent a
 itself, citing the notes and sessions the idea came from. An answer nothing backs is marked
 `Source: guess`, and the morning report lists those guesses first, with what would settle each one.
 
+A module-by-module map of the source, from config to `REPORT.md`, is in
+[REVERSE-ENGINEERING.md](./REVERSE-ENGINEERING.md).
+
 ## Sponsors
 
 <p align="center">
@@ -316,7 +319,8 @@ itself, citing the notes and sessions the idea came from. An answer nothing back
 ## Contributing
 
 Issues and pull requests are welcome. A new agent is a few lines in `src/agents.rs`; a new idea
-source is one function in `src/sources/`. Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`
+source is one function in `src/sources/`. New to the code? [REVERSE-ENGINEERING.md](./REVERSE-ENGINEERING.md)
+maps every module. Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`
 and `cargo test` before sending a change.
 
 ## License

@@ -1,0 +1,64 @@
+name: Night
+
+# The cloud is the computer: no laptop needed. Free on public repositories.
+# Runs nightly at 01:30 UTC and stops at 07:00 UTC (a job may last 6 hours at most).
+# Needs one secret: GEMINI_API_KEY (free tier from https://aistudio.google.com/apikey).
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: night
+  cancel-in-progress: false
+
+jobs:
+  night:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Gemini CLI
+        run: npm install -g @google/gemini-cli
+
+      - name: Build sleepytoken
+        run: cargo build --release --locked
+
+      - name: Write config
+        run: |
+          mkdir -p ~/.sleepytoken
+          cat > ~/.sleepytoken/config.toml <<EOF
+          wake = "07:00"
+          out = "$GITHUB_WORKSPACE/nights"
+          picker = "gemini"
+          max_tasks = 3
+          run_minutes = 45
+
+          [sources]
+          only = ["markdown"]
+          markdown = ["$GITHUB_WORKSPACE/notes"]
+
+          [agents.gemini]
+          enabled = true
+          daily_requests = 200
+          EOF
+
+      - name: Sleep
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: ./target/release/sleepytoken run --until 07:00 --agents gemini
+
+      - name: Keep the results
+        if: always()
+        run: |
+          git config user.name  "sleepytoken"
+          git config user.email "sleepytoken@users.noreply.github.com"
+          git add nights
+          git commit -m "night $(date -u +%F)" || echo "nothing new"
+          git push
